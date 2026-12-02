@@ -1,0 +1,30 @@
+# aulas-api
+
+API do app **Aulas** (aulas-mobile): guarda o progresso de cada aula para continuar de onde parou
+em outro aparelho. Express + Firestore (firebase-admin), publicada na Vercel.
+
+O login é o da conta única ([contas-api](https://github.com/jooemanoel/contas-api)): esta API só confere,
+com a chave pública, se o token foi assinado pela contas-api e se tem `aulas` no `aud`.
+Sem login o app funciona do mesmo jeito, só que o progresso fica no aparelho.
+
+## Rota
+
+| Método | Rota | O quê |
+| --- | --- | --- |
+| POST | `/progresso` | `{ aulas: { idAula: {...} }, geral }` → `{ aulas, geral }`, já mesclado |
+
+Cada aula (e o bloco `geral`, com a última aula e a velocidade) traz `atualizadoEm` em ms.
+O servidor fica, em cada aula, com a versão mais recente, e devolve tudo o que tem.
+Mandar `{ aulas: {}, geral: null }` só lê. A gravação só acontece se chegou algo mais novo.
+
+Firestore: um documento por usuário em `aulas_usuarios/{NOME}`.
+
+## Rodar
+
+```sh
+npm install
+cp .env.example .env  # e preencha
+npm run dev           # http://localhost:3002, Firestore real
+npm run dev:memoria   # progresso em memória
+npm test
+```
