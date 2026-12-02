@@ -1,6 +1,6 @@
 # aulas-api
 
-API do app **Aulas** (aulas-mobile): guarda o progresso de cada aula para continuar de onde parou
+API do app **Aulas** ([aulas-mobile](https://github.com/jooemanoel/aulas-mobile)), em https://aulas-api.vercel.app: guarda o progresso de cada aula para continuar de onde parou
 em outro aparelho. Express + Firestore (firebase-admin), publicada na Vercel.
 
 O login é o da conta única ([contas-api](https://github.com/jooemanoel/contas-api)): esta API só confere,
