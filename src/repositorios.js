@@ -5,12 +5,14 @@
 //
 // {NOME} é o id da conta única (contas-api), o mesmo dos outros apps.
 // Um documento por usuário: cada sincronização custa 1 leitura e, se houver novidade, 1 gravação.
-// Os ids das aulas têm pontos ("aula_1.1.1_..."): o mapa é sempre gravado inteiro com set(),
+// Os ids das aulas têm pontos e barra ("cgu-2026/1.1.1"): o mapa é sempre gravado inteiro com set(),
 // porque em update() o ponto seria lido como caminho de campo.
-import { mesclar, trazNovidade } from "./progresso.js";
+import { mesclar, normalizar, trazNovidade } from "./progresso.js";
 
 const vazio = () => ({ aulas: {}, geral: null });
-const doDocumento = (dados) => (dados ? { aulas: dados.aulas ?? {}, geral: dados.geral ?? null } : vazio());
+// Documentos gravados antes dos ids com concurso são convertidos na leitura; a próxima
+// gravação já sai no formato novo.
+const doDocumento = (dados) => (dados ? normalizar(dados) : vazio());
 
 export function criarRepositorioFirestore(db) {
   const ref = (usuarioId) => db.collection("aulas_usuarios").doc(usuarioId);
@@ -39,8 +41,12 @@ export function criarRepositorioMemoria() {
     get gravacoes() {
       return gravacoes;
     },
+    /** Para os testes: grava um documento como se viesse do Firestore. */
+    gravarDireto(usuarioId, dados) {
+      docs.set(usuarioId, structuredClone(dados));
+    },
     async sincronizar(usuarioId, recebido) {
-      const atual = docs.get(usuarioId) ?? vazio();
+      const atual = docs.has(usuarioId) ? normalizar(docs.get(usuarioId)) : vazio();
       if (!trazNovidade(atual, recebido)) return structuredClone(atual);
       const novo = mesclar(atual, recebido);
       docs.set(usuarioId, structuredClone(novo));

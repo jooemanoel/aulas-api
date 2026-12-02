@@ -1,12 +1,14 @@
 // Progresso das aulas sincronizado entre aparelhos (exige login na conta única).
 //
-//   POST /progresso   { aulas: { idAula: {...} }, geral: {...} | null }
+//   POST /progresso?v=2   { aulas: { "<concurso>/<idAula>": {...} }, geral: {...} | null }
 //     -> { aulas, geral }   (o que o servidor tem, já mesclado com o que chegou)
+//
+// Sem ?v=2 (apps até a 1.2), a resposta volta com os ids antigos e só as aulas da CGU.
 //
 // Mandar { aulas: {}, geral: null } só lê. Ver src/progresso.js.
 import express from "express";
 import { exigirLogin } from "../autenticacao.js";
-import { ErroProgresso, validarProgresso } from "../progresso.js";
+import { ErroProgresso, paraFormatoAntigo, validarProgresso } from "../progresso.js";
 
 export function rotasProgresso({ repo, chavePublica }) {
   const router = express.Router();
@@ -24,7 +26,7 @@ export function rotasProgresso({ repo, chavePublica }) {
       }
       const progresso = await repo.sincronizar(req.usuario.id, recebido);
       res.set("Cache-Control", "no-store");
-      res.json(progresso);
+      res.json(req.query.v === "2" ? progresso : paraFormatoAntigo(progresso));
     } catch (erro) {
       next(erro); // Express 4 não encaminha sozinho os erros de funções async
     }

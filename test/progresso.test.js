@@ -4,11 +4,15 @@ import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import jwt from "jsonwebtoken";
-import { mesclar, trazNovidade, validarProgresso } from "../src/progresso.js";
+import { idNovo, mesclar, normalizar, paraFormatoAntigo, trazNovidade, validarProgresso } from "../src/progresso.js";
 import { criarRepositorioMemoria } from "../src/repositorios.js";
 
 const AGORA = Date.now();
-const ID = "aula_1.1.1_estado_e_legitimidade_roteiro_audio";
+const ID = "cgu-2026/1.1.1";
+const ANTIGO = "aula_1.1.1_estado_e_legitimidade_roteiro_audio";
+const ANTIGO_P2 = "aula_1.4.1_organizacao_administrativa_parte2_roteiro_audio";
+const A = "cgu-2026/1.2.1";
+const B = "ms-pss-2026-analista/2.1.1";
 
 describe("mesclar", () => {
   test("fica com a versão mais recente de cada aula", () => {
@@ -33,6 +37,23 @@ describe("validarProgresso", () => {
     const r = validarProgresso({ aulas: { [ID]: { posicao: 12.5, total: 900, modo: "audio", atualizadoEm: AGORA, extra: 1 } }, geral: { ultima: ID, velocidade: 1.25, atualizadoEm: AGORA } });
     assert.deepEqual(r.aulas[ID], { posicao: 12.5, total: 900, modo: "audio", atualizadoEm: AGORA });
     assert.equal(r.geral.velocidade, 1.25);
+  });
+
+  test("converte ids antigos e descarta os desconhecidos", () => {
+    const r = validarProgresso({
+      aulas: { [ANTIGO]: { posicao: 1, atualizadoEm: AGORA - 10 }, [ID]: { posicao: 2, atualizadoEm: AGORA }, aula_9_x: { atualizadoEm: AGORA } },
+      geral: { ultima: ANTIGO_P2, atualizadoEm: AGORA },
+    });
+    assert.deepEqual(Object.keys(r.aulas), [ID]);
+    assert.equal(r.aulas[ID].posicao, 2, "fica a mais recente entre o id antigo e o novo");
+    assert.equal(r.geral.ultima, "cgu-2026/1.4.1-p2");
+    assert.equal(r.geral.concurso, "cgu-2026", "concurso vem da última aula quando não é enviado");
+  });
+
+  test("guarda o concurso escolhido", () => {
+    const r = validarProgresso({ aulas: {}, geral: { concurso: "ms-pss-2026-analista", atualizadoEm: AGORA } });
+    assert.equal(r.geral.concurso, "ms-pss-2026-analista");
+    assert.throws(() => validarProgresso({ aulas: {}, geral: { concurso: "CGU 2026", atualizadoEm: AGORA } }));
   });
 
   test("recusa formatos inválidos", () => {
@@ -66,8 +87,8 @@ describe("POST /progresso", () => {
   });
   after(() => servidor.close());
 
-  const enviar = (corpo, t = token()) =>
-    fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify(corpo) });
+  const enviar = (corpo, t = token(), v = "?v=2") =>
+    fetch(url + v, { method: "POST", headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify(corpo) });
 
   test("exige token válido para o app aulas", async () => {
     assert.equal((await enviar({ aulas: {} }, null)).status, 401);
@@ -75,12 +96,12 @@ describe("POST /progresso", () => {
   });
 
   test("dois aparelhos: cada um recebe o progresso do outro", async () => {
-    let r = await enviar({ aulas: { a: { posicao: 50, atualizadoEm: AGORA - 5000 } }, geral: null });
+    let r = await enviar({ aulas: { [A]: { posicao: 50, atualizadoEm: AGORA - 5000 } }, geral: null });
     assert.equal(r.status, 200);
-    r = await enviar({ aulas: { b: { concluida: true, atualizadoEm: AGORA - 4000 }, a: { posicao: 10, atualizadoEm: AGORA - 9000 } }, geral: null });
+    r = await enviar({ aulas: { [B]: { concluida: true, atualizadoEm: AGORA - 4000 }, [A]: { posicao: 10, atualizadoEm: AGORA - 9000 } }, geral: null });
     const dados = await r.json();
-    assert.equal(dados.aulas.a.posicao, 50);
-    assert.equal(dados.aulas.b.concluida, true);
+    assert.equal(dados.aulas[A].posicao, 50);
+    assert.equal(dados.aulas[B].concluida, true);
   });
 
   test("só ler não grava", async () => {
@@ -91,6 +112,43 @@ describe("POST /progresso", () => {
   });
 
   test("corpo inválido responde 400", async () => {
-    assert.equal((await enviar({ aulas: { a: { atualizadoEm: "ontem" } } })).status, 400);
+    assert.equal((await enviar({ aulas: { [A]: { atualizadoEm: "ontem" } } })).status, 400);
+  });
+
+  test("app antigo (sem ?v=2) envia e recebe ids antigos, só da CGU", async () => {
+    const r = await enviar({ aulas: { [ANTIGO]: { posicao: 7, atualizadoEm: AGORA - 3000 } }, geral: { ultima: ANTIGO, velocidade: 1.5, atualizadoEm: AGORA - 3000 } }, token(), "");
+    const dados = await r.json();
+    assert.equal(dados.aulas[ANTIGO].posicao, 7);
+    assert.ok(!(B in dados.aulas) && !(A in dados.aulas), "sem ids novos");
+    assert.ok(Object.keys(dados.aulas).every((id) => id.startsWith("aula_")));
+    assert.deepEqual(dados.geral, { ultima: ANTIGO, velocidade: 1.5, atualizadoEm: AGORA - 3000 });
+    // e o app novo vê a mesma aula com o id novo
+    const novo = await (await enviar({ aulas: {}, geral: null })).json();
+    assert.equal(novo.aulas[ID].posicao, 7);
+    assert.equal(novo.geral.concurso, "cgu-2026");
+  });
+
+  test("documento antigo no banco é lido no formato novo", async () => {
+    repo.gravarDireto("JOAO", { aulas: { [ANTIGO_P2]: { posicao: 3, atualizadoEm: 10 } }, geral: { ultima: ANTIGO_P2, atualizadoEm: 10 } });
+    const dados = await (await enviar({ aulas: {}, geral: null }, token(undefined, "JOAO"))).json();
+    assert.deepEqual(dados, { aulas: { "cgu-2026/1.4.1-p2": { posicao: 3, atualizadoEm: 10 } }, geral: { ultima: "cgu-2026/1.4.1-p2", concurso: "cgu-2026", atualizadoEm: 10 } });
+  });
+});
+
+describe("conversão de ids", () => {
+  test("idNovo aceita o formato novo, converte o antigo e recusa o resto", () => {
+    assert.equal(idNovo(ID), ID);
+    assert.equal(idNovo(ANTIGO), ID);
+    assert.equal(idNovo("aula_3.1.1_problemas_e_requisitos"), "cgu-2026/3.1.1");
+    assert.equal(idNovo("cgu-2026/1.1"), null);
+    assert.equal(idNovo("CGU/1.1.1"), null);
+    assert.equal(idNovo(null), null);
+  });
+
+  test("normalizar e paraFormatoAntigo fazem o caminho de ida e volta", () => {
+    const antigo = { aulas: { [ANTIGO]: { posicao: 1, atualizadoEm: 5 } }, geral: { ultima: ANTIGO, velocidade: 2, atualizadoEm: 5 } };
+    const novo = normalizar(antigo);
+    assert.deepEqual(novo.geral, { ultima: ID, velocidade: 2, concurso: "cgu-2026", atualizadoEm: 5 });
+    assert.deepEqual(paraFormatoAntigo({ ...novo, aulas: { ...novo.aulas, [B]: { atualizadoEm: 1 } } }), antigo);
   });
 });
