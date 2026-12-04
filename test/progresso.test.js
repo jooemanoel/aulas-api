@@ -140,6 +140,8 @@ describe("conversão de ids", () => {
     assert.equal(idNovo(ID), ID);
     assert.equal(idNovo(ANTIGO), ID);
     assert.equal(idNovo("aula_3.1.1_problemas_e_requisitos"), "cgu-2026/3.1.1");
+    assert.equal(idNovo("cgu-2026/1.r1"), "cgu-2026/1.r1", "aula de revisão");
+    assert.equal(idNovo("cgu-2026/1.r"), null);
     assert.equal(idNovo("cgu-2026/1.1"), null);
     assert.equal(idNovo("CGU/1.1.1"), null);
     assert.equal(idNovo(null), null);

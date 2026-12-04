@@ -8,6 +8,7 @@
 //   }
 //
 // O id da aula leva o concurso: "cgu-2026/1.4.1-p2" (ver o repositório aulas-conteudo).
+// Aulas de revisão têm id "<módulo>.r<n>": "cgu-2026/1.r1".
 // "geral.concurso" é o concurso escolhido no app, para web e celular abrirem no mesmo.
 //
 // Ids antigos (apps até a 1.2, só CGU): "aula_1.1.1_estado_e_legitimidade_roteiro_audio".
@@ -26,7 +27,7 @@ const MAX_AULAS = 2000;
 const MAX_ID = 120;
 const CONCURSO_LEGADO = "cgu-2026";
 const CONCURSO = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const ID_NOVO = /^([a-z0-9]+(?:-[a-z0-9]+)*)\/\d+\.\d+\.\d+(?:-p\d+)?$/;
+const ID_NOVO = /^([a-z0-9]+(?:-[a-z0-9]+)*)\/(?:\d+\.\d+\.\d+(?:-p\d+)?|\d+\.r\d+)$/;
 
 const paraNovo = new Map(Object.entries(idsAntigos).map(([antigo, id]) => [antigo, `${CONCURSO_LEGADO}/${id}`]));
 const paraAntigo = new Map([...paraNovo].map(([antigo, novo]) => [novo, antigo]));
